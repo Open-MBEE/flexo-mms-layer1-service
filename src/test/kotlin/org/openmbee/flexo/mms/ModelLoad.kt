@@ -32,10 +32,20 @@ class ModelLoad : ModelAny() {
         }
     }
 
-    fun HttpResponse.validateModelLoadNoChangeResponse() {
+    // an empty diff creates no commit: the response must describe the commit the branch already points to
+    suspend fun HttpResponse.validateModelLoadNoChangeResponse(expectedCommit: String, expectedEtag: String) {
         this shouldHaveStatus HttpStatusCode.OK
-        val etag = this.headers[HttpHeaders.ETag]
-        etag.shouldNotBeBlank()
+        this.headers[HttpHeaders.Location] shouldBe expectedCommit
+        this.headers[HttpHeaders.ETag] shouldBe expectedEtag
+        this includesTriples {
+            subject(expectedCommit) {
+                includes(
+                    RDF.type exactly MMS.Commit,
+                    MMS.submitted hasDatatype XSD.dateTime,
+                    MMS.createdBy exactly localIri("/users/root").iri
+                )
+            }
+        }
     }
 
     init {
@@ -54,7 +64,15 @@ class ModelLoad : ModelAny() {
                 httpPut("$masterBranchPath/graph") {
                     setTurtleBody("")
                 }.apply {
-                    validateModelLoadNoChangeResponse()
+                    // the branch still points to the repo's root commit
+                    val commit = this.headers[HttpHeaders.Location]!!
+                    commit shouldStartWith localIri("$demoCommitsPath/").iri.uri
+                    validateModelLoadNoChangeResponse(commit, this.headers[HttpHeaders.ETag]!!)
+                    this includesTriples {
+                        subject(commit) {
+                            includes(MMS.etag exactly headers[HttpHeaders.ETag]!!)
+                        }
+                    }
                 }
             }
         }
@@ -89,11 +107,16 @@ class ModelLoad : ModelAny() {
 */
         "load no change on non-empty model" {
             testApplication {
-                loadModel(masterBranchPath, loadAliceRex)
+                val loaded = httpPut("$masterBranchPath/graph") {
+                    setTurtleBody(loadAliceRex)
+                }
+                val commit = loaded.headers[HttpHeaders.Location]!!
+                val etag = loaded.headers[HttpHeaders.ETag]!!
+
                 httpPut("$masterBranchPath/graph") {
                     setTurtleBody(loadAliceRex)
                 }.apply {
-                    validateModelLoadNoChangeResponse()
+                    validateModelLoadNoChangeResponse(commit, etag)
                 }
             }
         }
