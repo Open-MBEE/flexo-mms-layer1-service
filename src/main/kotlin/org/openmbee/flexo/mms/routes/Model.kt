@@ -558,17 +558,34 @@ suspend fun AnyLayer1Context.diffAndFinalizeCommit(dstGraphIri: String, srcGraph
             prefixes(prefixes)
         }
 
-        // locate branch node
-        val branchNode = diffConstructModel.createResource(prefixes["morb"])
-        // get its etag value
-        val branchFormerEtagValue = branchNode.getProperty(MMS.etag).`object`!!.asLiteral().string
-        // set etag header
-        call.response.header(HttpHeaders.ETag, branchFormerEtagValue)
+        // nothing was committed: respond with the commit the branch still points to
+        val unchangedCommitResponseText = executeSparqlConstructOrDescribe("""
+            construct {
+                ?_commit ?commit_p ?commit_o .
+            }
+            where {
+                graph mor-graph:Metadata {
+                    ?_commit ?commit_p ?commit_o .
+                }
+            }
+        """) {
+            prefixes(prefixes)
+            iri(
+                "_commit" to srcCommitIri,
+            )
+        }
+        val unchangedCommitModel = parseModelStripPrefixes(RdfContentTypes.Turtle, unchangedCommitResponseText)
+        val unchangedCommitEtag = unchangedCommitModel.createResource(srcCommitIri).getProperty(MMS.etag)
+            ?.`object`?.asLiteral()?.string
+            ?: srcCommitIri.trimEnd('/').substringAfterLast('/')
+        // set etag header to that of the unchanged commit
+        call.response.header(HttpHeaders.ETag, unchangedCommitEtag)
+        // provide location of the unchanged commit
+        call.response.header(HttpHeaders.Location, srcCommitIri)
         // sanity check
-        log.info("Sending data-less construct response text to client: \n$prefixes")
+        log("Sending unchanged commit response text to client: \n$unchangedCommitResponseText\n")
         // respond
-        call.respondText("$prefixes", RdfContentTypes.Turtle)
-        // should this be some other response code to indicate no change..,
+        call.respondText(unchangedCommitResponseText, RdfContentTypes.Turtle)
         return ""
     }
 
