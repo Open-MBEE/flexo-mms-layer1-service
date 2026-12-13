@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "org.openmbee.flexo.mms"
-version = "0.3.1"
+version = "0.3.2"
 
 sonar {
     properties {
