@@ -1,6 +1,7 @@
 package org.openmbee.flexo.mms.routes.sparql
 
 import io.ktor.http.*
+import org.openmbee.flexo.mms.server.CommittedBranchTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import io.ktor.server.request.*
@@ -73,7 +74,7 @@ fun Route.commitModel() {
                 return@sparqlUpdate
             }
             // set etag header
-            call.response.header(HttpHeaders.ETag, transactionId)
+            call.attributes.put(CommittedBranchTag, transactionId)
             // provide location of new resource
             call.response.header(HttpHeaders.Location, localPrefixes["morc"]!!)
 
