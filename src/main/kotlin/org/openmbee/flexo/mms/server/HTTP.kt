@@ -1,6 +1,8 @@
 package org.openmbee.flexo.mms.server
 
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
+import io.ktor.util.AttributeKey
 import io.ktor.server.application.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.plugins.conditionalheaders.*
@@ -10,6 +12,8 @@ import io.ktor.server.plugins.forwardedheaders.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import org.openmbee.flexo.mms.HttpException
+
+internal val CommittedBranchTag = AttributeKey<String>("CommittedBranchTag")
 
 fun Application.configureHTTP() {
     install(ForwardedHeaders) // WARNING: for security, do not include this if not behind a reverse proxy
@@ -60,4 +64,14 @@ fun Application.configureHTTP() {
     }
 
     install(ConditionalHeaders)
+    // Model transactions check If-Match against the *old* branch tag atomically.
+    // Only expose the new tag after ConditionalHeaders has processed the body.
+    sendPipeline.intercept(ApplicationSendPipeline.After) {
+        context.attributes.getOrNull(CommittedBranchTag)?.let { tag ->
+            val status = (subject as OutgoingContent).status ?: context.response.status() ?: HttpStatusCode.OK
+            if (status.isSuccess()) {
+                context.response.header(HttpHeaders.ETag, tag)
+            }
+        }
+    }
 }

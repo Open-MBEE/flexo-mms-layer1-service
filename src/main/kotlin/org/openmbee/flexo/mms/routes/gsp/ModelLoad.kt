@@ -3,6 +3,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import org.openmbee.flexo.mms.server.CommittedBranchTag
 import io.ktor.http.content.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -91,7 +92,7 @@ suspend fun GspLayer1Context<GspMutateResponse>.loadModel() {
         log("Sending construct response text to client: \n$constructCommitResponseText\n")
 
         // response
-        call.response.header(HttpHeaders.ETag, transactionId)
+        call.attributes.put(CommittedBranchTag, transactionId)
         call.response.header(HttpHeaders.Location, prefixes["morc"]!!)
         call.respondText(constructCommitResponseText, contentType = RdfContentTypes.Turtle)
 
