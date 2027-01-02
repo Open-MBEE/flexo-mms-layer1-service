@@ -11,6 +11,17 @@ import org.openmbee.flexo.mms.server.LdpReadResponse
 
 // reusable basic graph pattern for matching commit(s)
 private val SPARQL_BGP_COMMIT: (Boolean, Boolean) -> String = { allCommits, allData -> """
+    # Keep request-scoped authorization first. Fuseki can otherwise repeat
+    # the policy lookup for each metadata binding. Keep every distinct
+    # applied policy, including those granted via group membership.
+    {
+        select distinct ?__mms_policy where {
+            ${permittedActionSparqlBgp(Permission.READ_COMMIT, Scope.COMMIT,
+                if(allCommits) "^morc:?$".toRegex() else null,
+                if(allCommits) "" else null).reindent(3)}
+        }
+    }
+
     graph mor-graph:Metadata {
         ${"optional {" iff allCommits}${"""
             ?$SPARQL_VAR_NAME_COMMIT a mms:Commit ;
@@ -27,10 +38,6 @@ private val SPARQL_BGP_COMMIT: (Boolean, Boolean) -> String = { allCommits, allD
             }
         """.reindent(2) iff allData}
     }
-    
-    ${permittedActionSparqlBgp(Permission.READ_COMMIT, Scope.COMMIT,
-    if(allCommits) "^morc:?$".toRegex() else null,
-    if(allCommits) "" else null)}
 """}
 
 // construct graph of all relevant commit metadata
